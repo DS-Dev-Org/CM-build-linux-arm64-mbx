@@ -1,0 +1,74 @@
+name: M1-18 Linux ARM64 linux-arm64-mbx 四发行版实包验收
+on:
+  push:
+    branches: [validation/m1-18-six-platforms]
+    paths: [.github/workflows/m118-accept-service.yml]
+permissions:
+  contents: read
+  actions: read
+cache-mode: none
+jobs:
+  native:
+    if: github.repository == 'DS-Dev-Org/CM-build-linux-arm64-mbx'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: DS-Dev-Org/CM
+          ref: 3d975ea622df53f98e0f45be5e1fb45fbf5f6a4a
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '18317307323'
+          run-id: '52934105153'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: data/inputs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '18315959220'
+          run-id: '52934105153'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: data/inputs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '18315960005'
+          run-id: '52928849490'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: data/first
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '18314936917'
+          run-id: '52929759988'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: data/cases
+      - name: 同包同 mod 逐端验证，控制系统补全交互回归
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          cp data/first/translate.cmod data/cases/translate-0.1.1-linux-arm64.cmod data/cases/fixtures.tar.gz data/inputs/
+          echo '{"origin":{"source":"72970fecf6149dac83684771ff29f858d2ff1008","lane":"mbx","workflow":"7b85a07747822344ae49f49f2791666b7961ca24","run":52928849490,"attempt":1,"host":"8acc902e52451660c346e67a056c8446a8d5865cc29de4cfb5989d2974ddd303","dynamic":"fe729a60c3e79ab2be9cd1fcd6e263ed801259c93be0525d3f72f2179dee1822","capabilities":"c5b47cfd4bd3ddcf5328a72dbbe741bbac0be759a26eb7b8f9606d458918386e"},"files":{"translate.cmod":"c046363ae2c5588c6c9e8fd8c0cdf754ecc95ef3235c7b7ddd0fff2ba3d882f0","translate-0.1.1-linux-arm64.cmod":"079fbfdece2440a3ed4c83e0bb5982976576803fb1bee5e738d013df1721fe7f","fixtures.tar.gz":"b89fb62ad022dde49ddb0959efe17bfdbeb9675a16275b4ccf7de828ee46d928","release.json":"f3c8de250b89186ba748fd25115e1abcb4654562284222c498c44ddf2849d566","cm-linux-arm64.tar.gz":"c5eb32266b0d0ba16334cdc000c98bf18246cc89d88fd721c8737eb6f79f994b"}}' > data/inputs/accept.json
+          mkdir -p guest/xtask/src guest/integration/codex
+          cp -r data/inputs guest/
+          cp -r xtask/src/ci guest/xtask/src/
+          cp -r integration/codex/tests guest/integration/codex/
+          chmod +x guest/xtask/src/ci/linux/in_distro.sh
+          echo 'exec python3 -I -B -u xtask/src/ci/linux/accept.py' > guest/run.sh
+          bash xtask/src/ci/linux/arm_accept.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: accept-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 6
+          path: |
+            target/distro
